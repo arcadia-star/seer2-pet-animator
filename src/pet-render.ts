@@ -208,12 +208,7 @@ export class PetRenderer extends LitElement {
     }
   }
 
-  async updated(changedProperties: Map<string, any>) {
-    // 只有在初始加载完成后才等待ready状态
-    if (this._initialLoadComplete) {
-      await this._readyPromise;
-    }
-
+  updated(changedProperties: Map<string, any>) {
     const reloadProps = [
       "offsetX",
       "offsetY",
@@ -230,25 +225,31 @@ export class PetRenderer extends LitElement {
     // 如果只是url变化，使用loadNewAnimation方法而不是重载整个player
     if (this._initialLoadComplete && changedProperties.has("url") && changedProperties.size === 1) {
       this._loadNewAnimation();
-      // URL切换后等待新的ready状态
-      await this._readyPromise;
     }
     // 如果是其他需要重载的属性变化，则重载player
     else if (this._initialLoadComplete && reloadProps.some((prop) => changedProperties.has(prop))) {
       this._reloadPlayer();
-      // 重载后等待ready状态
-      await this._readyPromise;
     }
     // 如果url和其他属性同时变化，也需要重载player
     else if (this._initialLoadComplete && changedProperties.has("url") && reloadProps.some((prop) => changedProperties.has(prop))) {
       this._reloadPlayer();
-      // 重载后等待ready状态
-      await this._readyPromise;
     }
 
     if (changedProperties.has("reverse")) {
       this._updatePlayerStyles();
     }
+  }
+
+  // 重写 getUpdateComplete 方法，让外部能够 await updateComplete 等待异步操作完成
+  async getUpdateComplete(): Promise<boolean> {
+    const result = await super.getUpdateComplete();
+
+    // 只有在初始加载完成后才等待ready状态
+    if (this._initialLoadComplete) {
+      await this._readyPromise;
+    }
+
+    return result;
   }
 
   private _reloadPlayer() {
