@@ -59,6 +59,23 @@
         切换回精灵100
       </button>
       <br><br>
+      <h4>测试技能特效</h4>
+      <input id="effect-id" value="03_1_014" size="10" />
+      <button onclick="playWithEffect('物理攻击')">特效 + 物理攻击</button>
+      <button onclick="playWithEffect('特殊攻击')">特效 + 特殊攻击</button>
+      <button onclick="playWithEffect('属性攻击')">特效 + 属性攻击</button>
+      <button onclick="document.querySelector('pet-render').clearEffect()">清除特效</button>
+      <button
+        onclick="const p = document.querySelector('pet-render'); p.reverse = !p.reverse"
+      >
+        切换镜像
+      </button>
+      <button
+        onclick="document.querySelector('pet-render').url = 'http://seer2.61.com/res/pet/fight/1.swf'; document.getElementById('effect-id').value = '03_1_014'"
+      >
+        切换到迪兰（拍打 03_1_014，水泡 03_2_013）
+      </button>
+      <br><br>
       <h4>测试HTTPS强制转换</h4>
       <button
         onclick="document.querySelector('pet-render').forceHttps = true; console.log('已启用强制HTTPS');"
@@ -73,6 +90,12 @@
     </div>
   </body>
   <script type="module">
+    window.playWithEffect = async (state) => {
+      const pet = document.querySelector("pet-render");
+      const id = document.getElementById("effect-id").value.trim();
+      if (id) await pet.armEffect(`http://seer2.61.com/res/skill/effect/${id}.swf`);
+      await pet.setState(state);
+    };
     document
       .querySelector("pet-render")
       .addEventListener("animationComplete", (event) => {

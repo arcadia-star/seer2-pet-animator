@@ -321,6 +321,20 @@ export class PetRenderer extends LitElement {
     }
   }
 
+  /** Load a skill VFX SWF (exporting an `effect` MovieClip); it plays on the next attack's first hit. */
+  public async armEffect(url: string) {
+    await this._readyPromise;
+    if (!this._player) {
+      throw new Error("Player not available");
+    }
+    this._player.armEffect(url);
+  }
+
+  public async clearEffect() {
+    await this._readyPromise;
+    this._player?.clearEffect();
+  }
+
   public async getState() {
     await this._readyPromise;
     if (!this._player) {

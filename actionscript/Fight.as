@@ -4,6 +4,7 @@ package
     import flash.display.MovieClip;
     import flash.display.Sprite;
     import flash.events.Event;
+    import flash.events.IOErrorEvent;
     import flash.external.ExternalInterface;
     import flash.net.URLRequest;
     import flash.system.ApplicationDomain;
@@ -16,6 +17,13 @@ package
         private var activeAnimationMC:MovieClip;
         private var currentState:String = FighterActionType.BLANK;
         private var isLoading:Boolean = false;
+
+        // Skill VFX: armed before an attack, started once by that attack's first hit.
+        private var armedEffect:Loader;
+        private var armedEffectLoaded:Boolean = false;
+        private var armedEffectHit:Boolean = false;
+        private var effectLoader:Loader;
+        private var effectMC:MovieClip;
 
         public function Fight()
         {
@@ -48,6 +56,8 @@ package
                 ExternalInterface.addCallback("setOffset", setOffset);
                 ExternalInterface.addCallback("updateScale", updateScale);
                 ExternalInterface.addCallback("loadNewAnimation", loadNewAnimation);
+                ExternalInterface.addCallback("armEffect", armEffect);
+                ExternalInterface.addCallback("clearEffect", clearEffect);
             }
             catch (e:Error)
             {
@@ -144,6 +154,8 @@ package
                 activeAnimationMC = null;
             }
 
+            clearEffect();
+
             // 清理当前的mc
             if (mc)
             {
@@ -215,8 +227,109 @@ package
             animateMC.addEventListener(Event.ENTER_FRAME, handleEnterFrame);
         }
 
+        /** Load a skill VFX SWF exporting an `effect` MovieClip; it plays on the next hit. */
+        public function armEffect(url:String):void
+        {
+            disarmEffect();
+            var loader:Loader = new Loader();
+            armedEffect = loader;
+            loader.contentLoaderInfo.addEventListener(Event.COMPLETE, function(e:Event):void
+                {
+                    if (armedEffect != loader)
+                        return;
+                    armedEffectLoaded = true;
+                    if (armedEffectHit)
+                        startEffect();
+                });
+            loader.contentLoaderInfo.addEventListener(IOErrorEvent.IO_ERROR, function(e:Event):void
+                {
+                    if (armedEffect == loader)
+                        disarmEffect();
+                });
+            loader.load(new URLRequest(url));
+        }
+
+        public function clearEffect():void
+        {
+            disarmEffect();
+            removeEffect();
+        }
+
+        private function disarmEffect():void
+        {
+            if (armedEffect)
+            {
+                try
+                {
+                    armedEffect.close();
+                }
+                catch (e:Error)
+                {
+                }
+                armedEffect.unloadAndStop();
+            }
+            armedEffect = null;
+            armedEffectLoaded = false;
+            armedEffectHit = false;
+        }
+
+        private function startEffect():void
+        {
+            var loader:Loader = armedEffect;
+            armedEffect = null;
+            armedEffectLoaded = false;
+            armedEffectHit = false;
+            var effect:MovieClip;
+            try
+            {
+                effect = new (loader.contentLoaderInfo.applicationDomain.getDefinition("effect") as Class)() as MovieClip;
+            }
+            catch (e:Error)
+            {
+                trace("Error loading effect MovieClip:", e.message);
+            }
+            if (!effect)
+            {
+                loader.unloadAndStop();
+                return;
+            }
+            removeEffect();
+            effectLoader = loader;
+            effectMC = effect;
+            addChild(effectMC);
+            effectMC.gotoAndPlay(1);
+            effectMC.addEventListener(Event.ENTER_FRAME, handleEffectFrame);
+        }
+
+        private function handleEffectFrame(e:Event):void
+        {
+            if (effectMC && effectMC.currentFrame == effectMC.totalFrames)
+                removeEffect();
+        }
+
+        private function removeEffect():void
+        {
+            if (effectMC)
+            {
+                effectMC.removeEventListener(Event.ENTER_FRAME, handleEffectFrame);
+                effectMC.stop();
+                if (effectMC.parent)
+                    effectMC.parent.removeChild(effectMC);
+            }
+            if (effectLoader)
+                effectLoader.unloadAndStop();
+            effectMC = null;
+            effectLoader = null;
+        }
+
         private function handleInternalHit(e:Event):void
         {
+            if (armedEffect && !armedEffectHit)
+            {
+                armedEffectHit = true;
+                if (armedEffectLoaded)
+                    startEffect();
+            }
             ExternalInterface.call("postMessage", {
                 type: 'hit',
                 state: getState(),
@@ -246,6 +359,8 @@ package
             }
             else
             {
+                // An attack without a hit marker must not leave its VFX armed for a later action.
+                disarmEffect();
                 ExternalInterface.call("postMessage", {
                     type: 'animationComplete', 
                     state: currentState,
