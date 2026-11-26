@@ -16,6 +16,8 @@ if (!flexHome) {
 
 execFileSync(join(flexHome, "bin", process.platform === "win32" ? "mxmlc.bat" : "mxmlc"), [
   "-source-path=.",
+  // The default metadata date is the build date in the system locale.
+  "-metadata.date=1970-01-01",
   `-output=${output}`,
   "Fight.as",
 ], {
@@ -27,7 +29,7 @@ execFileSync(join(flexHome, "bin", process.platform === "win32" ? "mxmlc.bat" : 
   },
 });
 
-// mxmlc stamps the compile time into the ProductInfo tag. Zero it so identical sources
+// mxmlc also stamps the compile time into the ProductInfo tag. Zero it so identical sources
 // produce identical bytes, which keeps the hashed asset name in dist stable.
 const swf = readFileSync(output);
 if (swf.toString("latin1", 0, 3) !== "CWS") throw new Error("Expected a zlib-compressed SWF");
