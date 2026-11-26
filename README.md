@@ -176,6 +176,14 @@ export default defineConfig({
 pnpm install
 ```
 
+### 编译 petContainer.swf
+
+`src/assets/petContainer.swf` 由 `actionscript/Fight.as` 编译生成，不提交到仓库。开发和构建前需要先编译一次，需要 Java 和 [Apache Flex SDK 4.16.1](https://archive.apache.org/dist/flex/4.16.1/binaries/)，并把 [playerglobal 27.0](https://github.com/nexussays/playerglobal/tree/master/27.0) 放到 SDK 的 `frameworks/libs/player/27.0/playerglobal.swc`。
+
+```bash
+FLEX_HOME=/path/to/apache-flex-sdk-4.16.1-bin pnpm run build:swf
+```
+
 ### 开发模式
 
 ```bash
@@ -187,6 +195,15 @@ pnpm run dev
 ```bash
 pnpm run build
 ```
+
+### 发布
+
+```bash
+npm version patch
+git push --follow-tags
+```
+
+推送 `v*` 标签后，Action 会编译 SWF、构建，并通过 npm Trusted Publishing 发布。
 
 ## 维护者
 

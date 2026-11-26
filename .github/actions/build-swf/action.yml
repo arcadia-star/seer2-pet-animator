@@ -1,0 +1,32 @@
+name: Build petContainer.swf
+description: Compile actionscript/Fight.as with Apache Flex SDK 4.16.1 and playerglobal 27.0.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: "17"
+
+    - name: Download Flex SDK and playerglobal
+      shell: bash
+      env:
+        FLEX_URL: https://archive.apache.org/dist/flex/4.16.1/binaries/apache-flex-sdk-4.16.1-bin.tar.gz
+        FLEX_SHA256: 17fda7ac8d3e476cad3127f345455ef316acfb87c6f4322e5897bd8d9b09388e
+        PLAYERGLOBAL_URL: https://raw.githubusercontent.com/nexussays/playerglobal/fef560243029214656d83fc673be0267a1ea0816/27.0/playerglobal.swc
+        PLAYERGLOBAL_SHA256: 4e4cbe1a936a25c405f988293033b50a31a00f23ed6e2401ba5563a4e95b8263
+      run: |
+        sdk="$RUNNER_TEMP/flex"
+        mkdir -p "$sdk"
+        curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/flex.tar.gz" "$FLEX_URL"
+        echo "$FLEX_SHA256  $RUNNER_TEMP/flex.tar.gz" | sha256sum -c -
+        tar -xzf "$RUNNER_TEMP/flex.tar.gz" -C "$sdk" --strip-components=1
+        mkdir -p "$sdk/frameworks/libs/player/27.0"
+        curl -fsSL --retry 5 --retry-all-errors -o "$sdk/frameworks/libs/player/27.0/playerglobal.swc" "$PLAYERGLOBAL_URL"
+        echo "$PLAYERGLOBAL_SHA256  $sdk/frameworks/libs/player/27.0/playerglobal.swc" | sha256sum -c -
+        echo "FLEX_HOME=$sdk" >> "$GITHUB_ENV"
+
+    - name: Compile
+      shell: bash
+      run: node scripts/build-swf.mjs

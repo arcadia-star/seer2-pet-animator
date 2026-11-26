@@ -23,3 +23,5 @@ dist-ssr
 *.sln
 *.sw?
 !*.swf
+# Built from actionscript/ by `pnpm build:swf`
+src/assets/petContainer.swf
