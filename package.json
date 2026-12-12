@@ -1,6 +1,6 @@
 {
   "name": "seer2-pet-animator",
-  "version": "0.0.38",
+  "version": "0.0.39",
   "type": "module",
   "repository": {
     "type": "git",
@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "vite",
     "build:swf": "node scripts/build-swf.mjs",
-    "build": "vite build && tsc --emitDeclarationOnly && tsc-alias",
+    "build": "vite build && vite build --mode core && tsc --emitDeclarationOnly && tsc-alias",
     "preview": "vite preview"
   },
   "types": "./src/pet-render.ts",
@@ -20,6 +20,11 @@
       "types": "./dist/pet-render.d.ts",
       "require": "./dist/pet-render.cjs",
       "import": "./dist/pet-render.js"
+    },
+    "./core": {
+      "types": "./dist/core.d.ts",
+      "require": "./dist/core.cjs",
+      "import": "./dist/core.js"
     },
     "./assets/*": "./dist/assets/*"
   },

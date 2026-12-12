@@ -51,6 +51,21 @@ import 'seer2-pet-animator'
 </template>
 ```
 
+### 使用自己的播放器
+
+`seer2-pet-animator/core` 只导出动作枚举和 SWF 容器地址，可用于已有 Ruffle 实例或独立播放器的项目。导入时不会注册 `<pet-render>`，也不会加载 Ruffle。
+
+```ts
+import { ActionState, petContainerUrl } from 'seer2-pet-animator/core'
+
+const response = await fetch(petContainerUrl)
+if (!response.ok) throw new Error(`SWF HTTP ${response.status}`)
+const container = await response.arrayBuffer()
+const initialState = ActionState.IDLE
+```
+
+容器和精灵模型是两个独立的 SWF 文件。`petContainerUrl` 指向包内的容器，精灵模型由应用提供。
+
 ## API
 
 ### 组件标签

@@ -1,44 +1,29 @@
 import { defineConfig } from "vite";
 import libAssetsPlugin from "@laynezh/vite-plugin-lib-assets";
 
-// Library build
-export default defineConfig({
-  plugins: [
-    libAssetsPlugin({
-      include: ["**/*.swf"],
-      outputPath: "assets",
-    }),
-  ],
-  assetsInclude: ["**/*.swf"],
-  build: {
-    lib: {
-      entry: "src/pet-render.ts",
-      formats: ["es", "cjs", "umd"],
-      name: "PetRenderer",
-
-      fileName: (format) => {
-        if (format === "es") {
-          return "pet-render.js";
-        }
-        if (format === "cjs") {
-          return "pet-render.cjs";
-        }
-        if (format === "umd") {
-          return "pet-render.umd.js";
-        }
-        return `pet-render.${format}.js`;
+export default defineConfig(({ mode }) => {
+  const core = mode === "core";
+  const entry = core ? "core" : "pet-render";
+  return {
+    plugins: [
+      libAssetsPlugin({
+        include: ["**/*.swf"],
+        outputPath: "assets",
+      }),
+    ],
+    assetsInclude: ["**/*.swf"],
+    build: {
+      emptyOutDir: !core,
+      lib: {
+        entry: `src/${entry}.ts`,
+        formats: core ? ["es", "cjs"] : ["es", "cjs", "umd"],
+        name: "PetRenderer",
+        fileName: (format) => {
+          if (format === "es") return `${entry}.js`;
+          if (format === "cjs") return `${entry}.cjs`;
+          return `${entry}.${format}.js`;
+        },
       },
     },
-    rollupOptions: {
-      // output:{
-      //   exports: "named",
-      // }
-      //   external: /^lit/,
-      // output: {
-      //   globals: {
-      //     lit: 'lit',
-      //   },
-      // },
-    },
-  },
+  };
 });

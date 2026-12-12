@@ -1,7 +1,7 @@
 import { LitElement, html, css } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { ActionState } from "./actionState";
-const petContainer = new URL("./assets/petContainer.swf", import.meta.url).href;
+import { petContainerUrl } from "./core.ts";
 
 let ruffleLoadPromise: Promise<void> | null = null;
 declare global {
@@ -190,7 +190,7 @@ export class PetRenderer extends LitElement {
       scaleY: this.scaleY.toString(),
       forceHttps: this.forceHttps.toString(),
     });
-    return `${petContainer}?${params}`;
+    return `${petContainerUrl}?${params}`;
   }
 
   private _updateScale() {
