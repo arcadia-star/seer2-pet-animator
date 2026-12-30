@@ -80,6 +80,21 @@ const initialState = ActionState.IDLE
 | `reverse`  | Boolean   | false      | 是否反转动画播放方向                                                 |
 | `forceHttps` | Boolean | false      | 是否强制将HTTP URL转换为HTTPS URL                                    |
 | `scale`    | String    | "noscale"  | 缩放模式，可选值同Flash的StageScaleMode（如 "noScale", "showAll" 等）|
+| `renderScale` | Number | 1 | 内部画布宽高的倍率，非正数和非有限数按 1 处理 |
+| `preferredRenderer` | String | 未设置 | 传给当前 Ruffle 实例的后端偏好，可选 `webgpu`、`wgpu-webgl`、`webgl`、`canvas` |
+| `backgroundColor` | String | 未设置 | Ruffle 背景色，如 `#ffffff`，配合 `wmode="opaque"` 使用 |
+
+#### 调整渲染分辨率
+
+```html
+<pet-render url="/fight/310.swf" render-scale="0.5"
+  preferred-renderer="webgpu" wmode="opaque" background-color="#ffffff">
+</pet-render>
+```
+
+调用方决定画质档位和渲染后端。上例将画布宽高减半，保留组件显示尺寸和精灵位置，并为 WebGPU 指定实色背景。各实例独立设置，未指定后端时沿用 Ruffle 默认配置。需要透明背景的应用应先验证目标后端的透明合成效果。
+
+在 JavaScript 中使用 `element.renderScale`、`element.preferredRenderer` 和 `element.backgroundColor`。修改倍率时，`showAll` 可以继续播放，`noScale` 需要重新加载容器以补偿舞台坐标。改变后端或背景色也会重新加载，等待 `ready` 后再操作动画。
 
 ### 方法（Methods）
 
@@ -108,6 +123,10 @@ const initialState = ActionState.IDLE
 获取该SWF支持的可用状态列表
 
 ### 事件（Events）
+
+#### `renderSizeChange`
+
+可读取 Ruffle 画布时，在加载完成和画布像素尺寸变化后触发。事件的 `detail` 为 `{ width: number, height: number }`，单位是实际像素。
 
 #### `animationComplete`
 
@@ -203,6 +222,12 @@ FLEX_HOME=/path/to/apache-flex-sdk-4.16.1-bin pnpm run build:swf
 
 ```bash
 pnpm run dev
+```
+
+### 渲染测试
+
+```bash
+node --experimental-strip-types --test tests/rendering.test.mjs
 ```
 
 ### 生产构建

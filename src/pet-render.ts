@@ -1,7 +1,10 @@
 import { LitElement, html, css } from "lit";
-import { customElement, property, state } from "lit/decorators.js";
+import { customElement, property } from "lit/decorators.js";
 import { ActionState } from "./actionState";
 import { petContainerUrl } from "./core.ts";
+import { stagePlacement, validRenderScale, type RenderBackend } from "./rendering";
+
+export type { RenderBackend } from "./rendering";
 
 let ruffleLoadPromise: Promise<void> | null = null;
 declare global {
@@ -21,10 +24,14 @@ export class PetRenderer extends LitElement {
       width: 100%;
       height: 100%;
     }
-    .container {
+    .viewport {
       width: 100%;
       height: 100%;
+      overflow: hidden;
       pointer-events: none;
+    }
+    .container {
+      transform-origin: top left;
     }
   `;
 
@@ -39,28 +46,41 @@ export class PetRenderer extends LitElement {
   @property({ type: String }) wmode = "transparent";
   @property({ type: String }) salign = "";
 
-  @state() private _player: any = null;
-  private _instanceId = Math.random().toString(36).substring(2, 15);
+  @property({ type: Number, attribute: "render-scale" }) renderScale = 1;
+  @property({ type: String, attribute: "preferred-renderer" }) preferredRenderer?: RenderBackend;
+  @property({ type: String, attribute: "background-color" }) backgroundColor?: string;
+
+  private _player: any = null;
+  private _bufferObserver?: MutationObserver;
+  private _instanceId = "";
+  private _initialLoadComplete = false;
   private _ruffleLoaded = false;
   private loadedResolve?: () => void;
   private _readyPromise!: Promise<void>;
-  private _initialLoadComplete = false;
   private _messageHandler?: (e: MessageEvent) => void;
 
   render() {
-    return html`<div class="container"></div>`;
+    const ratio = validRenderScale(this.renderScale);
+    return html`<div class="viewport">
+      <div class="container"
+        style="width:${100 * ratio}%;height:${100 * ratio}%;transform:scale(${1 / ratio})"
+      ></div>
+    </div>`;
   }
 
   async connectedCallback() {
     super.connectedCallback();
+    this._prepareReady();
+    await this._loadRuffle();
+    if (this.isConnected && !this._player) this._createPlayer();
+  }
+
+  private _prepareReady() {
+    // A second configuration change during loading must not strand earlier waiters.
+    if (this.loadedResolve) return;
     this._readyPromise = new Promise<void>((resolve) => {
       this.loadedResolve = resolve;
     });
-    await this._loadRuffle();
-    this._createPlayer();
-    await this._readyPromise;
-    this._initialLoadComplete = true;
-    console.log(`pet-render ${this._instanceId} ready`);
   }
 
   private async _loadRuffle() {
@@ -115,6 +135,8 @@ export class PetRenderer extends LitElement {
       console.error("Player already exists");
       return;
     }
+    // Ignore delayed messages from a previous container after a reload or reconnect.
+    this._instanceId = Math.random().toString(36).substring(2, 15);
     this._player = Ruffle.createPlayer();
     this._updatePlayerStyles();
 
@@ -131,6 +153,8 @@ export class PetRenderer extends LitElement {
       scale: this.scale,
       salign: this.salign,
       menu: false,
+      ...(this.preferredRenderer && { preferredRenderer: this.preferredRenderer }),
+      ...(this.backgroundColor && { backgroundColor: this.backgroundColor }),
     });
 
     // 清理旧的事件监听器
@@ -167,6 +191,10 @@ export class PetRenderer extends LitElement {
         );
         break;
       case "petRenderCallbacksReady":
+        this._initialLoadComplete = true;
+        this.loadedResolve?.();
+        this.loadedResolve = undefined;
+        this._observeBuffer();
         this.dispatchEvent(
           new CustomEvent("ready", {
             detail: {
@@ -174,20 +202,35 @@ export class PetRenderer extends LitElement {
             },
           })
         );
-        if (this.loadedResolve) this.loadedResolve();
         break;
     }
   }
 
+  private _observeBuffer() {
+    // Optional telemetry only. Rendering does not depend on Ruffle's shadow DOM.
+    this._bufferObserver?.disconnect();
+    const canvas = this._player?.shadowRoot?.querySelector("canvas");
+    if (!canvas) return;
+    const report = () => {
+      this.dispatchEvent(new CustomEvent("renderSizeChange", {
+        detail: { width: canvas.width, height: canvas.height },
+      }));
+    };
+    this._bufferObserver = new MutationObserver(report);
+    this._bufferObserver.observe(canvas, { attributeFilter: ["width", "height"] });
+    report();
+  }
+
   private _buildSwfUrl() {
+    const placement = stagePlacement(this);
     const params = new URLSearchParams({
       url: this.url,
       instanceId: this._instanceId,
       scale: this.scale,
-      offsetX: this.offsetX.toString(),
-      offsetY: this.offsetY.toString(),
-      scaleX: this.scaleX.toString(),
-      scaleY: this.scaleY.toString(),
+      offsetX: placement.offsetX.toString(),
+      offsetY: placement.offsetY.toString(),
+      scaleX: placement.scaleX.toString(),
+      scaleY: placement.scaleY.toString(),
       forceHttps: this.forceHttps.toString(),
     });
     return `${petContainerUrl}?${params}`;
@@ -196,76 +239,55 @@ export class PetRenderer extends LitElement {
   private _updateScale() {
     if (!this._player) return;
 
-    this._player.updateScale(this.scaleX, this.scaleY);
+    const { scaleX, scaleY } = stagePlacement(this);
+    this._player.updateScale(scaleX, scaleY);
   }
 
   private _updatePlayerStyles() {
     if (this._player) {
-      // CSS层面只处理反转，其他缩放交给ActionScript处理
+      // Mirror inside the scaled viewport so the anchor stays centered.
       this._player.style.transform = this.reverse ? "scaleX(-1)" : "";
       this._player.style.width = "100%";
       this._player.style.height = "100%";
     }
   }
 
-  updated(changedProperties: Map<string, any>) {
-    const reloadProps = [
-      "offsetX",
-      "offsetY",
-      "scale",
-      "wmode",
-      "salign",
-      "forceHttps",
-    ];
+  updated(changes: Map<string, unknown>) {
+    if (!this._player) return;
 
-    if (changedProperties.has("scaleX") || changedProperties.has("scaleY")) {
-      this._updateScale();
-    }
-
-    // 如果只是url变化，使用loadNewAnimation方法而不是重载整个player
-    if (this._initialLoadComplete && changedProperties.has("url") && changedProperties.size === 1) {
-      this._loadNewAnimation();
-    }
-    // 如果是其他需要重载的属性变化，则重载player
-    else if (this._initialLoadComplete && reloadProps.some((prop) => changedProperties.has(prop))) {
+    const reload = [
+      "offsetX", "offsetY", "scale", "wmode", "salign", "forceHttps",
+      "preferredRenderer", "backgroundColor",
+    ].some((key) => changes.has(key));
+    const rescale = changes.has("renderScale") && this.scale?.toLowerCase() === "noscale";
+    const resizePet = changes.has("scaleX") || changes.has("scaleY");
+    const changeMovie = changes.has("url");
+    if (reload || rescale || (this.loadedResolve && (resizePet || changeMovie))) {
       this._reloadPlayer();
+      return;
     }
-    // 如果url和其他属性同时变化，也需要重载player
-    else if (this._initialLoadComplete && changedProperties.has("url") && reloadProps.some((prop) => changedProperties.has(prop))) {
-      this._reloadPlayer();
-    }
-
-    if (changedProperties.has("reverse")) {
-      this._updatePlayerStyles();
-    }
+    if (changes.has("reverse")) this._updatePlayerStyles();
+    if (resizePet) this._updateScale();
+    if (changeMovie) this._loadNewAnimation();
   }
 
-  // 重写 getUpdateComplete 方法，让外部能够 await updateComplete 等待异步操作完成
   async getUpdateComplete(): Promise<boolean> {
     const result = await super.getUpdateComplete();
-
-    // 只有在初始加载完成后才等待ready状态
-    if (this._initialLoadComplete) {
-      await this._readyPromise;
-    }
-
+    if (this._initialLoadComplete && this._player) await this._readyPromise;
     return result;
   }
 
-  private _reloadPlayer() {
-    // 清理事件监听器
+  private _disposePlayer() {
     this._removeMessageListener();
+    this._bufferObserver?.disconnect();
+    this._bufferObserver = undefined;
+    this._player?.remove();
+    this._player = null;
+  }
 
-    if (this._player) {
-      this.shadowRoot!.querySelector(".container")?.removeChild(this._player);
-      this._player = null;
-    }
-
-    // 重置ready状态，创建新的Promise
-    this._readyPromise = new Promise<void>((resolve) => {
-      this.loadedResolve = resolve;
-    });
-
+  private _reloadPlayer() {
+    this._disposePlayer();
+    this._prepareReady();
     this._createPlayer();
   }
 
@@ -280,9 +302,7 @@ export class PetRenderer extends LitElement {
 
       // 重置ready状态，创建新的Promise
       // 重要：必须在调用loadNewAnimation之前创建新的Promise
-      this._readyPromise = new Promise<void>((resolve) => {
-        this.loadedResolve = resolve;
-      });
+      this._prepareReady();
 
       // 检查player是否有loadNewAnimation方法
       if (typeof this._player.loadNewAnimation !== 'function') {
@@ -364,8 +384,8 @@ export class PetRenderer extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this._removeMessageListener();
-    this._player?.remove();
+    this._initialLoadComplete = false;
+    this._disposePlayer();
   }
 }
 
@@ -390,6 +410,7 @@ export type PetRendererEvent = {
   animationComplete: CustomEvent<AnimationCompleteEventDetail>;
   hit: CustomEvent<HitEventDetail>;
   ready: CustomEvent<BasePetEventDetail>;
+  renderSizeChange: CustomEvent<{ width: number; height: number }>;
 };
 
 export type PetRendererAttributes =
@@ -402,7 +423,10 @@ export type PetRendererAttributes =
   | "scaleX"
   | "scaleY"
   | "wmode"
-  | "salign";
+  | "salign"
+  | "renderScale"
+  | "preferredRenderer"
+  | "backgroundColor";
 
 export * from "./DefineCustomElement";
 export * from "./actionState";
